@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Juragan Apartemen</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--sky:#a9d8ee;--ink:#23314f;--paper:#fff8ea;--brick:#b9533f;--mint:#2f8f7a;--sun:#f4b83f}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--sky:#1c2748;--ink:#f3ead6;--paper:#2b3552;--brick:#8f4033}}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Baloo 2',system-ui,sans-serif;background:var(--sky);color:var(--ink);padding:env(safe-area-inset-top) 10px 90px;max-width:480px;margin:auto}
+header{display:flex;justify-content:space-between;padding:10px 4px;font-weight:800;font-size:18px}
+#log{background:var(--paper);border-radius:10px;padding:6px 10px;font-size:14px;min-height:34px}
+.roof{height:30px;background:var(--ink);clip-path:polygon(8% 0,92% 0,100% 100%,0 100%);margin-top:14px}
+.floor{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--brick);padding:6px;border-bottom:5px solid var(--ink)}
+.room{position:relative;border:0;border-radius:6px 6px 0 0;background:var(--paper);color:inherit;font:inherit;height:112px;font-size:12px;cursor:pointer}
+.room big{display:block;font-size:34px;line-height:1.3}
+.alert{position:absolute;top:2px;right:2px;background:var(--sun);border-radius:50%;width:26px;height:26px;font-size:17px;animation:b .7s infinite alternate}
+@keyframes b{to{transform:translateY(4px)}}
+button.act{font:800 15px 'Baloo 2',system-ui,sans-serif;border:0;border-radius:10px;padding:10px 12px;background:var(--mint);color:#fff;cursor:pointer}
+button:disabled{opacity:.4}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--paper)}
+#sheet{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;justify-content:center;z-index:5}
+#panel{background:var(--paper);width:100%;max-width:480px;max-height:85%;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #8886}
+.gripe{background:var(--sun);color:#23314f;border-radius:10px;padding:10px;margin:8px 0}
+</style>
+</head>
+<body>
+<header><span id="money"></span><span id="day"></span></header>
+<div id="log">Ketuk kamar untuk atur sewa dan perabotan.</div>
+<div class="roof"></div>
+<div id="building"></div>
+<nav>
+  <button class="act" id="up" data-a="floor"></button>
+  <button class="act" id="pause" data-a="pause">⏸ Jeda</button>
+  <button class="act" data-a="reset" id="reset">↺ Ulang</button>
+</nav>
+<div id="sheet"><div id="panel"></div></div>
+<script>
+const ITEMS={bed:['🛏️','Kasur'],furn:['🪑','Perabotan'],bath:['🚿','Kamar mandi'],ac:['❄️','AC'],net:['📺','TV & WiFi']};
+const GRIPES={bed:['Kasurnya keras, punggung saya sakit!','Kasurnya bau apek!'],furn:['Pintu lemari copot!','Kursinya patah!'],bath:['Keran bocor terus!','WC mampet!'],ac:['AC-nya cuma keluar angin panas!','AC netes ke lantai!'],net:['WiFi lemot banget!','TV-nya mati!'],bug:['Ada kecoa di kamar!','Lampu kamar mati!']};
+const NAMES=['Budi','Sari','Agus','Dewi','Rian','Putri','Joko','Maya','Dimas','Nina','Bayu','Lina'];
+const FACES=['👨','👩','🧔','👵','👨‍🎓','👩‍💼'];
+const KEY='juraganApartemen';
+const room=()=>({rent:120000,lv:{bed:1,furn:1,bath:1,ac:0,net:0},t:null});
+const fresh=()=>({money:2000000,day:1,rooms:[room(),room(),room()]});
+let S=fresh(),paused=false,open=null,confirmReset=false,kick=false;
+try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+
+const $=id=>document.getElementById(id);
+const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+const pick=a=>a[Math.random()*a.length|0];
+const value=r=>80000+Object.values(r.lv).reduce((a,b)=>a+b,0)*25000;
+const floors=()=>S.rooms.length/3;
+const floorCost=()=>floors()*4000000;
+const upCost=l=>(l+1)*250000;
+const say=m=>$('log').textContent=m;
+
+function nextDay(){
+  if(paused||open!==null)return;
+  S.day++;let income=0,news='';
+  S.rooms.forEach((r,i)=>{
+    const t=r.t,no=i+101+Math.floor(i/3)*97;
+    if(!t){
+      const p=r.rent<=value(r)?.7:r.rent<=value(r)*1.2?.25:0;
+      if(Math.random()<p){r.t={name:pick(NAMES),face:pick(FACES),happy:80,gripe:null};news=`${r.t.name} menyewa kamar ${no}.`}
+      return;
+    }
+    income+=r.rent;
+    if(!t.gripe){
+      if(r.rent>value(r)*1.2)t.gripe={k:'rent',text:'Sewanya kemahalan! Turunkan atau tambah fasilitas.'};
+      else if(Math.random()<.18){
+        const k=pick(Object.keys(GRIPES).filter(k=>k==='bug'||r.lv[k]>0));
+        if(Math.random()>(r.lv[k]||1)*.2)t.gripe={k,text:pick(GRIPES[k])};
+      }
+      if(t.gripe)news=`${t.name} (kamar ${no}) protes!`;
+    }
+    if(t.gripe&&t.gripe.k==='rent'&&r.rent<=value(r)*1.2)t.gripe=null;
+    t.happy=Math.max(0,Math.min(100,t.happy+(t.gripe?-20:5)));
+    if(!t.happy){news=`${t.name} kesal dan pindah dari kamar ${no}.`;r.t=null}
+  });
+  S.money+=income;
+  say(news||`Uang sewa masuk ${rp(income)}.`);
+  draw();
+}
+
+function draw(){
+  $('money').textContent='💰 '+rp(S.money);
+  $('day').textContent='Hari '+S.day;
+  let h='';
+  for(let f=floors()-1;f>=0;f--){
+    h+='<div class="floor">';
+    for(let i=f*3;i<f*3+3;i++){
+      const r=S.rooms[i],t=r.t;
+      h+=`<button class="room" data-a="open" data-v="${i}">${t&&t.gripe?'<span class="alert">❗</span>':''}
+      <b>Kamar ${(f+1)*100+i%3+1}</b><big>${t?t.face:'🚪'}</big>${t?`${t.name} ${t.happy>60?'😊':t.happy>30?'😐':'😡'}${t.gripe?' ⏳'+Math.ceil(t.happy/20):''}`:'Kosong'}<br>${'🛏️'.repeat(r.lv.bed)}${r.lv.ac?'❄️':''}</button>`;
+    }
+    h+='</div>';
+  }
+  $('building').innerHTML=h;
+  const max=floors()>=5;
+  $('up').textContent=max?'Gedung penuh':`⬆ Lantai ${floors()+1} (${rp(floorCost())})`;
+  $('up').disabled=max||S.money<floorCost();
+  drawSheet();
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+}
+
+function drawSheet(){
+  $('sheet').style.display=open===null?'none':'flex';
+  if(open===null)return;
+  const r=S.rooms[open],t=r.t,v=value(r);
+  let h=`<div class="row"><b>${t?`${t.face} ${t.name}, senang ${t.happy}%`:'🚪 Kamar kosong'}</b><button class="act" data-a="close">Tutup</button></div>`;
+  if(t&&t.gripe){
+    const c=t.gripe.k==='rent'?0:150000;
+    h+=`<div class="gripe">💬 “${t.gripe.text}”<br><small>Kalau dibiarkan, pindah dalam ${Math.ceil(t.happy/20)} hari.</small><br>${c?`<button class="act" data-a="fix" ${S.money<c?'disabled':''}>🔧 Benerin (${rp(c)})</button>`:''}</div>`;
+  }
+  h+=`<div class="row"><button class="act" data-a="rent" data-v="-10000">−10rb</button><div style="text-align:center"><b>${rp(r.rent)}</b>/hari<br><small>Harga wajar ${rp(v)}</small></div><button class="act" data-a="rent" data-v="10000">+10rb</button></div>`;
+  for(const k in ITEMS){
+    const l=r.lv[k],c=upCost(l);
+    h+=`<div class="row"><span>${ITEMS[k][0]} ${ITEMS[k][1]} ${'★'.repeat(l)}${'☆'.repeat(3-l)}</span>${l<3?`<button class="act" data-a="upgrade" data-v="${k}" ${S.money<c?'disabled':''}>${rp(c)}</button>`:'<b>Maks</b>'}</div>`;
+  }
+  if(t)h+=`<div class="row"><span>Tidak cocok dengan penyewa ini?</span><button class="act" style="background:#c0392b" data-a="kick">${kick?'Yakin usir?':'🚪 Usir'}</button></div>`;
+  $('panel').innerHTML=h;
+}
+
+document.addEventListener('click',e=>{
+  if(e.target.id==='sheet'){open=null;kick=false;return draw()}
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const {a,v}=b.dataset,r=S.rooms[open];
+  if(a!=='kick')kick=false;
+  if(a==='kick'){
+    if(kick){say(`${r.t.name} diusir dari kamar.`);r.t=null;kick=false}else kick=true;
+  }
+  if(a==='open')open=+v;
+  if(a==='close')open=null;
+  if(a==='rent')r.rent=Math.max(10000,r.rent+ +v);
+  if(a==='upgrade'){
+    const c=upCost(r.lv[v]);
+    if(S.money>=c){S.money-=c;r.lv[v]++;if(r.t){r.t.happy=Math.min(100,r.t.happy+10);if(r.t.gripe&&r.t.gripe.k===v)r.t.gripe=null}}
+  }
+  if(a==='fix'&&S.money>=150000){S.money-=150000;r.t.gripe=null;r.t.happy=Math.min(100,r.t.happy+15);say(`Beres! ${r.t.name} senang lagi.`)}
+  if(a==='rent'&&r.t&&r.t.gripe&&r.t.gripe.k==='rent'&&r.rent<=value(r)*1.2)r.t.gripe=null;
+  if(a==='floor'&&floors()<5&&S.money>=floorCost()){S.money-=floorCost();S.rooms.push(room(),room(),room());say(`Lantai ${floors()} selesai dibangun! 🎉`)}
+  if(a==='pause'){paused=!paused;b.textContent=paused?'▶ Lanjut':'⏸ Jeda'}
+  if(a==='reset'){
+    if(confirmReset){S=fresh();confirmReset=false;b.textContent='↺ Ulang';say('Mulai dari awal.')}
+    else{confirmReset=true;b.textContent='Yakin ulang?';setTimeout(()=>{confirmReset=false;b.textContent='↺ Ulang'},3000)}
+  }
+  draw();
+});
+draw();
+setInterval(nextDay,6000);
+</script>
+</body>
+</html>
